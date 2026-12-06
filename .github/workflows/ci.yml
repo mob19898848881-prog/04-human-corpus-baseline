@@ -9,12 +9,14 @@ on:
 
 jobs:
   test:
-    name: Test
-    runs-on: ubuntu-latest
+    name: Test (Python ${{ matrix.python-version }})
+    # 固定 ubuntu-24.04：ubuntu-latest 已漂移到 26.04，
+    # 该镜像不再提供 Python 3.9 构建（setup-python 报 "not found for Ubuntu 26.04"）。
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.11", "3.13"]
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,11 +25,14 @@ jobs:
       - name: Run self-tests and experiments
         run: |
           set -e
-          echo "(EXP-04 needs a local corpus; not run in CI)"
+          echo "EXP-04 full run needs a local corpus (not redistributed); validating what CI can."
+          python -c "import ast; ast.parse(open('src/exp04_reverse_acceptance.py',encoding='utf-8').read()); print('  syntax OK')"
+          python -c "import json; d=json.load(open('data/baseline.json',encoding='utf-8')); print('  baseline.json OK, metrics keys:', len(d.get('metrics',{})))"
+          python src/exp04_reverse_acceptance.py --help > /dev/null && echo '  CLI OK'
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: results
+          name: results-py${{ matrix.python-version }}
           path: results/
           if-no-files-found: ignore
