@@ -60,12 +60,58 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 导入本机筛子与配置（只读，不修改本机任何文件）
+# 本机筛子与配置（只读，不修改本机任何文件）。
+#
+# 【可移植性】本脚本依赖本机的写作系统筛子（sieve / creative_kit），
+# 而该依赖不在本仓库内（属另一套工程，且语料同样不随仓库分发）。
+# 因此这里**不在 import 期加载**——否则在 Linux / CI 上必然
+# ModuleNotFoundError: No module named 'core'，让 CI 因无关原因变红。
+# 改为惰性加载：只有真正做实测时才需要，缺失时给出明确诊断。
 WB = Path("D:/写作WorkBuddy")
-sys.path.insert(0, str(WB))
 
-from core import sieve as wb_sieve  # noqa: E402
-from core import creative_kit as ck  # noqa: E402
+_SIEVE = None
+_CK = None
+
+
+def load_sieve():
+    """惰性加载本机筛子；缺失时抛带诊断信息的 RuntimeError。"""
+    global _SIEVE, _CK
+    if _SIEVE is not None:
+        return _SIEVE, _CK
+    if not WB.exists():
+        raise RuntimeError(
+            f"未找到本机写作系统目录：{WB}\n"
+            "完整实测需要该目录下的 core/sieve.py 与 core/creative_kit.py。\n"
+            "在无该依赖的环境（如 CI）下，可用 --help 验证脚本本身；\n"
+            "语料不随仓库分发（版权原因），请用 --corpus 指定本地目录。"
+        )
+    if str(WB) not in sys.path:
+        sys.path.insert(0, str(WB))
+    try:
+        from core import sieve as wb_sieve  # noqa: E402
+        from core import creative_kit as ck  # noqa: E402
+    except Exception as e:
+        raise RuntimeError(
+            f"加载本机筛子失败（{WB}）：{type(e).__name__}: {e}\n"
+            "请确认本机写作系统可用，或改用 --help 验证脚本本身。"
+        ) from e
+    _SIEVE, _CK = wb_sieve, ck
+    return _SIEVE, _CK
+
+
+class _LazySieve:
+    """代理对象：把 wb_sieve.attr 转发到惰性加载的真实模块。"""
+    def __getattr__(self, name):
+        return getattr(load_sieve()[0], name)
+
+
+class _LazyKit:
+    def __getattr__(self, name):
+        return getattr(load_sieve()[1], name)
+
+
+wb_sieve = _LazySieve()
+ck = _LazyKit()
 
 
 # ================================================================
@@ -362,7 +408,7 @@ def render(res: dict) -> str:
     a(f"  真人章节数        {h['n_chapters']}")
     a(f"  筛子通过          {h['passed']}  →  通过率 {h['pass_rate_pct']}")
     a(f"  风格类规则误伤    {h['style_rule_false_positive_chapters']} 章 "
-      f"→ {h['style_rule_false_positive_rate']:.2%}")
+      f"→ {h['style_false_positive_rate']:.2%}")
     a(f"  合法配方覆盖率    {h['recipe_coverage_rate']:.2%}")
     a("")
     a("【分源通过率】")

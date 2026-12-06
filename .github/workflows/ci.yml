@@ -28,7 +28,7 @@ jobs:
           echo "EXP-04 full run needs a local corpus (not redistributed); validating what CI can."
           python -c "import ast; ast.parse(open('src/exp04_reverse_acceptance.py',encoding='utf-8').read()); print('  syntax OK')"
           python -c "import json; d=json.load(open('data/baseline.json',encoding='utf-8')); print('  baseline.json OK, metrics keys:', len(d.get('metrics',{})))"
-          python src/exp04_reverse_acceptance.py --help > /dev/null && echo '  CLI OK'
+          python tests/test_contract.py
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
